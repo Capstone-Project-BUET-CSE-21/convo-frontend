@@ -21,8 +21,12 @@ const Homepage = ({ homepageAttributes }) => {
 
     const getMeetingLink = (id) => `${window.location.origin}/room/${id}`;
 
+    // Anyone who has the code can join the meeting, so it must be
+    // unguessable: 96 bits from the browser's cryptographic generator
+    // (Math.random's output can be predicted from earlier outputs).
     const generateMeetingId = () => {
-        return Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+        const bytes = crypto.getRandomValues(new Uint8Array(12));
+        return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
     };
 
     const startMeeting = () => {
