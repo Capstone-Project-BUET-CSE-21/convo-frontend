@@ -99,9 +99,11 @@ const useMeetingRoomSession = ({
   // whether the watermark pipeline is live (so a newly-attached peer's audio
   // can be told apart from one attached before the pipeline existed).
   const peerNamesRef = useRef(peerNames);
+  const peerUserIdsRef = useRef(peerUserIds);
   const mediaFlagsRef = useRef({ audio: isAudioEnabled, video: isVideoEnabled });
   const isWatermarkActiveRef = useRef(isWatermarkActive);
   useEffect(() => { peerNamesRef.current = peerNames; }, [peerNames]);
+  useEffect(() => { peerUserIdsRef.current = peerUserIds; }, [peerUserIds]);
   useEffect(() => {
     mediaFlagsRef.current = { audio: isAudioEnabled, video: isVideoEnabled };
   }, [isAudioEnabled, isVideoEnabled]);
@@ -141,6 +143,7 @@ const useMeetingRoomSession = ({
       incomingTransfersRef,
       peerSessionKeysRef,
       peerNamesRef,
+      peerUserIdsRef,
       setChatMessages,
     });
   }

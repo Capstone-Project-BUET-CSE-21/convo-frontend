@@ -80,32 +80,6 @@ export const buildChainIndex = (entries) => {
   return byFileHash;
 }
 
-export const loadChainIndex = async (contentHash, baseUrl) => {
-  const entries = await fetchChainHistory(contentHash, baseUrl);
-  return buildChainIndex(entries);
-}
-
-// ---------------------------------------------------------------
-// Receive-side durable linkage resolution. Resolves previousHash
-// against the backend's authoritative chain history for this
-// file's content, not against anything seen locally in-browser.
-// Called by verifyIncomingTransfer.js.
-// ---------------------------------------------------------------
-export const resolvePriorBlockDurable = async (contentHash, previousHash, baseUrl) => {
-  if (!previousHash) {
-    // No previousHash declared — this block claims to be a root link.
-    // Nothing to resolve against; verifyChainLinkage treats null
-    // previousHash as valid on its own.
-    return { priorBlock: null, chainBroken: false };
-  }
-
-  const chainIndex = await loadChainIndex(contentHash, baseUrl);
-  const priorBlock = chainIndex.get(previousHash) ?? null;
-  const chainBroken = priorBlock === null;
-
-  return { priorBlock, chainBroken };
-}
-
 // A file's history is a forest: a share continues the earlier share its
 // sender received the file on, and a share by someone who never received it
 // through Convo starts its own tree (see convo-file-sharing's

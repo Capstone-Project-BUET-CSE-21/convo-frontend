@@ -19,10 +19,11 @@ export const createDataChannelTransfer = ({
   dataChannelsRef,
   incomingTransfersRef,
   peerSessionKeysRef,
-  // A ref that always holds the latest peerNames Map — read live so display
-  // names resolve correctly even though a channel's onmessage handler is bound
-  // once at channel-creation time.
+  // Refs that always hold the latest peerNames / peerUserIds Maps (keyed by
+  // signalling peer id) — read live so they resolve correctly even though a
+  // channel's onmessage handler is bound once at channel-creation time.
   peerNamesRef,
+  peerUserIdsRef,
   setChatMessages,
 }) => {
   // Announce this device's live ECDH public key to the peer as soon as the
@@ -189,9 +190,12 @@ export const createDataChannelTransfer = ({
             baseUrl: CONFIDENTIALITY_CHAIN_URL,   // NOT BACKEND_URL — this is the
                                                       // service that owns /api/file-sharing/transfer/metadata,
                                                       // same one provenancePipeline.js posts to
-            peerNames,
-            fallbackName: peerNames.get(peerId) || transfer.meta.fromName,
-            sessionName: roomId,
+            // Who delivered it, as stamped by the signalling server. The
+            // signer must be this peer, and the share must name this user.
+            expectedSenderId: peerUserIdsRef.current.get(peerId),
+            receiverId: authUser.id,
+            sessionId: roomId,
+            senderName: peerNames.get(peerId),
           });
         } catch (err) {
           console.error("Provenance verification failed unexpectedly:", err);

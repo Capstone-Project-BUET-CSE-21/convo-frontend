@@ -1,12 +1,9 @@
-// 5.2 — Identity mapping.
+// 5.2 — Display helpers for a received file's provenance line.
 //
-// Convo doesn't have a separate "user profile" microservice yet — the
-// meeting already resolves peerId -> display name locally via signaling
-// (see peerNames in meeting/useMeetingRoomSession.js, filled from the
-// identity convo-backend stamps on relayed offers/answers). That map IS the existing lookup source referenced in
-// manual §5.2 Task 1. If a name isn't in it yet (e.g. it arrived slightly
-// after the file did), we fall back to the fromName carried in the
-// transfer's own metadata, then finally to a generic label.
+// The sender's name itself is settled in identity/verifyIncomingTransfer.js,
+// which only accepts a file signed by the peer that delivered it, so the
+// name convo-backend stamped on that peer's signalling messages is the
+// signer's name.
 
 const RELATIVE_UNITS = [
   ["year", 31536000],
@@ -33,11 +30,6 @@ export const formatRelativeTime = (timestamp) => {
   }
 
   return "just now";
-};
-
-// 5.2 Task 1: senderId -> human-readable name.
-export const resolveSenderName = (senderId, { peerNames, fallbackName } = {}) => {
-  return peerNames?.get?.(senderId) || fallbackName || "Unknown sender";
 };
 
 // 5.2 Task 3: the readable line for the transfer timeline, e.g.
