@@ -23,7 +23,7 @@ export class ProvenanceLinkError extends Error {
 }
 
 // The server picks which earlier share this one continues (the latest share
-// of this content that named the sender as a recipient — see
+// of this content the sender confirmed receiving — see
 // TransferMetadataService.createPendingTransfer) and returns it as
 // metadata.previousHash. Before signing on top of it, re-verify that parent
 // so a send never links onto tampered history.
@@ -85,6 +85,21 @@ export const attachHashAndSignature = async (transferId, { fileHash, signature, 
   }
 
   return response.json();
+};
+
+// Receiver side: tells convo-file-sharing this share reached us and passed
+// verification. Only confirmed shares can be the parent of a later share we
+// make of the same file, so a sender naming us as a recipient isn't enough
+// to place their share in our history.
+export const confirmShareReceipt = async (transferId) => {
+  const response = await fetch(
+    `${CONFIDENTIALITY_CHAIN_URL}/api/file-sharing/transfer/metadata/${transferId}/receipt`,
+    { method: "POST", headers: authHeaders() }
+  );
+
+  if (!response.ok) {
+    throw new Error(`Confirming receipt failed: ${response.status}`);
+  }
 };
 
 export const requestEncryptionKeyBundle = async (sessionCtx) => {

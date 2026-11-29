@@ -6,6 +6,7 @@
 import { decodeChunkFrame, reassembleChunkFrames } from "../pipeline/transferFrames";
 import { unwrapPayload } from "../pipeline/chainReconstruct";
 import { verifyIncomingTransfer } from "../identity/verifyIncomingTransfer";
+import { confirmShareReceipt } from "../pipeline/provenancePipeline";
 import { decryptPayload } from "../pipeline/encryptionEnvelope";
 import { getLocalPublicKeyBase64 } from "../crypto/keypair";
 import { CONFIDENTIALITY_CHAIN_URL } from "../config/apiConfig";
@@ -200,6 +201,14 @@ export const createDataChannelTransfer = ({
         } catch (err) {
           console.error("Provenance verification failed unexpectedly:", err);
           provenance = { valid: false, reason: "verification error", senderName: null, timestamp: null };
+        }
+
+        // Confirm only verified shares, so a later share of this file by us
+        // continues the share we really received. Doesn't hold up the chat.
+        if (provenance.valid) {
+          confirmShareReceipt(signedBlock.metadata.transferId).catch((err) =>
+            console.error("Failed to confirm file receipt:", err)
+          );
         }
 
         setChatMessages((prev) => [
