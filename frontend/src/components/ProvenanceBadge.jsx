@@ -10,6 +10,7 @@ const REJECTION_COPY = {
   "chain-broken": "This file breaks the provenance chain for this session.",
   "invalid-signature": "The signature doesn't match the claimed sender.",
   "key-not-found": "The sender's public key couldn't be found.",
+  "key-revoked": "It was signed with a key the sender had already revoked.",
   "sender-mismatch": "It was signed by someone other than the person who sent it to you.",
   "session-mismatch": "It was signed for a different meeting.",
   "share-not-on-record": "Convo has no record of this share being sent to you.",

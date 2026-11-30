@@ -14,7 +14,7 @@
 // The sender completes that record before sending a single byte, so honest
 // transfers always pass; forwarded, replayed, or unrecorded hand-offs don't.
 
-import { fetchPublicKeys, verifyBlockWithHistory } from "../crypto/verify";
+import { fetchKeyHistory, verifySignatureAsOf } from "../crypto/verify";
 import { fetchChainHistory } from "../pipeline/chainReconstruct";
 import { verifyBlockHash, verifyChainLinkage } from "../pipeline/hashVerify";
 import { computeContentHash } from "../crypto/hashing";
@@ -101,13 +101,15 @@ export const verifyIncomingTransfer = async ({
   }
 
   // Anisa's 2.4 — signature verification, against the sender's full key
-  // history so a file signed with a since-rotated key still verifies.
-  const publicKeys = await fetchPublicKeys(metadata.senderId);
-  const sigResult = await verifyBlockWithHistory(
+  // history so a file signed with a since-rotated key still verifies, except
+  // keys the sender had revoked before the server recorded this share.
+  const keyHistory = await fetchKeyHistory(metadata.senderId);
+  const sigResult = await verifySignatureAsOf(
     signedBlock.signature,
     signedBlock.fileHash,
     metadata,
-    publicKeys
+    keyHistory,
+    record.timestamp
   );
 
   if (!sigResult.valid) {

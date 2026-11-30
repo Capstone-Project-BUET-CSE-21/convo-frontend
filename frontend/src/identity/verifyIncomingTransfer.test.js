@@ -26,7 +26,7 @@ const fakeFileSharing = async (url) => {
   let m;
   if ((m = path.match(/\/api\/file-sharing\/keys\/([^/]+)\/ECDSA-P256\/all$/))) {
     const person = people.find((p) => ids[p] === m[1]);
-    return json(200, person ? [{ publicKey: keys[person].spki, algorithm: "ECDSA-P256" }] : []);
+    return json(200, person ? [{ publicKey: keys[person].spki, algorithm: "ECDSA-P256", revokedAt: keys[person].revokedAt }] : []);
   }
   if ((m = path.match(/\/api\/file-sharing\/transfer\/metadata\/history\/([0-9a-f]+)$/))) {
     return historyDown ? json(503, {}) : json(200, history.filter((e) => e.contentHash === m[1]));
@@ -104,6 +104,7 @@ describe("verifyIncomingTransfer", () => {
   beforeEach(() => {
     history = [];
     historyDown = false;
+    for (const person of people) keys[person].revokedAt = null;
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
@@ -177,5 +178,22 @@ describe("verifyIncomingTransfer", () => {
     const block = await share({ sender: "alice", sessionId: "room-1", recipients: ["bob"] });
     historyDown = true;
     expect(outcome(await receive({ block, from: "alice", to: "bob", room: "room-1" }))).toBe("chain-lookup-failed");
+  });
+
+  // The server sends its times with microseconds.
+  const serverTime = (ms) => new Date(ms).toISOString().replace("Z", "417Z");
+
+  it("still verifies a share recorded before the sender revoked the key", async () => {
+    const block = await share({ sender: "alice", sessionId: "room-1", recipients: ["bob"] });
+    history.at(-1).timestamp = serverTime(Date.now() - 60_000);
+    keys.alice.revokedAt = serverTime(Date.now());
+    expect(outcome(await receive({ block, from: "alice", to: "bob", room: "room-1" }))).toBe("verified as Alice");
+  });
+
+  it("rejects a share recorded after the sender revoked the key", async () => {
+    const block = await share({ sender: "alice", sessionId: "room-1", recipients: ["bob"] });
+    history.at(-1).timestamp = serverTime(Date.now());
+    keys.alice.revokedAt = serverTime(Date.now() - 60_000);
+    expect(outcome(await receive({ block, from: "alice", to: "bob", room: "room-1" }))).toBe("key-revoked");
   });
 });

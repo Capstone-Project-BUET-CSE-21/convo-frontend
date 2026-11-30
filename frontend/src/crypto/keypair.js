@@ -129,28 +129,30 @@ export const getLocalPublicKeyBase64 = async (userId, algorithm = "ECDSA-P256") 
 };
 
 // Every public key the backend has on file for this user+algorithm (the key
-// history — see PublicKeyEntity). Only a definitive answer counts: a network or
-// auth hiccup must NOT be read as "no keys registered", or it could trigger a
-// spurious mismatch/registration — so this throws on an inconclusive response
-// rather than returning an empty list.
+// history — see PublicKeyEntity), as { publicKey, revokedAt }. Only a definitive
+// answer counts: a network or auth hiccup must NOT be read as "no keys
+// registered", or it could trigger a spurious mismatch/registration — so this
+// throws on an inconclusive response rather than returning an empty list.
 const fetchRegisteredKeys = async (userId, algorithm) => {
   const res = await fetch(`${CONFIDENTIALITY_CHAIN_URL}/api/file-sharing/keys/${userId}/${algorithm}/all`, { headers: authHeaders() });
   if (!res.ok) {
     throw new Error(`Key history lookup failed: ${res.status}`);
   }
   const rows = await res.json();
-  return Array.isArray(rows) ? rows.map((r) => r.publicKey).filter(Boolean) : [];
+  return Array.isArray(rows) ? rows.filter((r) => r?.publicKey) : [];
 };
 
 // Reconciles one algorithm's keypair between this browser and the backend.
 // Under the per-device model each browser holds its own keypair; registration
-// is additive (the backend keeps key history) and nothing here overwrites or
-// deletes an existing key:
+// is additive (the backend keeps key history):
 //   - local key present, already registered  → nothing to do
 //   - local key present, NOT registered       → register it (additive re-upload;
 //                                               fixes a key present locally but
 //                                               missing from the backend, e.g.
 //                                               after a key-store reset)
+//   - local key present, but revoked          → the user revoked this device's
+//                                               keys from another device: replace
+//                                               it with a new keypair, as below
 //   - no local key                            → this is a new device (or first
 //                                               login): generate its own keypair
 //                                               and register it. Senders encrypt
@@ -165,10 +167,14 @@ const reconcileKeyPair = async (userId, algorithm) => {
 
   if (localRecord) {
     const localPublic = await localPublicKeyBase64(localRecord);
-    if (!registeredKeys.includes(localPublic)) {
+    const registered = registeredKeys.find((r) => r.publicKey === localPublic);
+    if (!registered) {
       await registerPublicKey(userId, localPublic, algorithm);
+      return "ok";
     }
-    return "ok";
+    if (!registered.revokedAt) {
+      return "ok";
+    }
   }
 
   const userAlreadyHadKeys = registeredKeys.length > 0;
@@ -192,4 +198,29 @@ export const ensureUserHasKeys = async (userId) => {
 
   const newDevice = ecdsa === "new-device" || ecdh === "new-device";
   return { status: newDevice ? "new-device" : "ok" };
+};
+
+// For a lost or stolen device: revokes every key of this user's except this
+// browser's own. Files shared before now still verify; anything signed with a
+// revoked key from now on is shown as unverified, and no one is sent this
+// user's revoked encryption key as their current one. Returns how many keys
+// were revoked.
+export const revokeOtherDevicesKeys = async (userId) => {
+  const keep = [];
+  for (const algorithm of Object.keys(KEY_PARAMS)) {
+    const publicKey = await getLocalPublicKeyBase64(userId, algorithm);
+    if (publicKey) keep.push(publicKey);
+  }
+  // With nothing to keep, every key of the user's would be revoked.
+  if (keep.length < Object.keys(KEY_PARAMS).length) {
+    throw new Error("This browser doesn't have its own keys yet. Sign in again first.");
+  }
+  const res = await fetch(`${CONFIDENTIALITY_CHAIN_URL}/api/file-sharing/keys/revoke-others`, {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ keep }),
+  });
+  if (!res.ok) throw new Error(`Key revocation failed: ${res.status}`);
+  const { revoked } = await res.json();
+  return revoked;
 };

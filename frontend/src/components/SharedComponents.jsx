@@ -1,5 +1,24 @@
 import { useEffect, useState } from "react";
 import PropTypes from "prop-types";
+import { revokeOtherDevicesKeys } from "../crypto/keypair";
+
+const confirmAndRevokeOtherDevicesKeys = async (userId) => {
+    const confirmed = window.confirm(
+        "Revoke the keys of every other device signed in to your account?\n\n" +
+        "Use this if a device was lost or stolen. Files already shared stay verified. " +
+        "Files signed on those devices from now on will show as unverified, and each of " +
+        "those devices gets new keys the next time you sign in on it."
+    );
+    if (!confirmed) return;
+    try {
+        const revoked = await revokeOtherDevicesKeys(userId);
+        window.alert(revoked === 0
+            ? "No other device had keys to revoke."
+            : `Revoked ${revoked} key${revoked === 1 ? "" : "s"} from your other devices.`);
+    } catch (err) {
+        window.alert(`Couldn't revoke the keys: ${err.message}`);
+    }
+};
 
 const EyeOpenIcon = () => (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -185,6 +204,13 @@ export const AuthSidebar = ({ user, onNavigateHome, onLogout, currentPath }) => 
                         </button>
                         <button
                             type="button"
+                            className="auth-sidebar__button"
+                            onClick={() => confirmAndRevokeOtherDevicesKeys(user?.id)}
+                        >
+                            Revoke keys on other devices
+                        </button>
+                        <button
+                            type="button"
                             className="auth-sidebar__button logout"
                             onClick={() => {
                                 setIsOpen(false);
@@ -241,6 +267,7 @@ AuthPrimaryButton.propTypes = {
 
 AuthSidebar.propTypes = {
     user: PropTypes.shape({
+        id: PropTypes.string,
         displayName: PropTypes.string,
         email: PropTypes.string,
     }),

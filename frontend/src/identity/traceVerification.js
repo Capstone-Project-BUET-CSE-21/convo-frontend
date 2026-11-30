@@ -24,7 +24,7 @@
 // "unauthorized" with no way to tell that apart from an actual leak. That's
 // a false-positive rate real usage can't tolerate, not a fixable edge case.
 
-import { fetchPublicKeys, verifyBlockWithHistory } from "../crypto/verify";
+import { fetchKeyHistory, verifySignatureAsOf } from "../crypto/verify";
 
 /**
  * Builds a verifier for one share of a file: (entry) => { valid, reason }.
@@ -54,9 +54,10 @@ export const makeVerifyHop = (contentHash) => async (entry) => {
       previousHash: entry.previousHash ?? null,
     };
     // Try the sender's full key history — a hop signed with a key the sender
-    // has since rotated away from must still verify.
-    const publicKeys = await fetchPublicKeys(entry.senderId);
-    const result = await verifyBlockWithHistory(entry.signature, entry.fileHash, metadataBlock, publicKeys);
+    // has since rotated away from must still verify — except keys the sender
+    // had revoked before the server recorded this share.
+    const keyHistory = await fetchKeyHistory(entry.senderId);
+    const result = await verifySignatureAsOf(entry.signature, entry.fileHash, metadataBlock, keyHistory, entry.timestamp);
     if (!result.valid) {
       return { valid: false, reason: result.reason ?? "invalid-signature" };
     }
