@@ -10,6 +10,7 @@ import { confirmShareReceipt } from "../pipeline/provenancePipeline";
 import { decryptPayload } from "../pipeline/encryptionEnvelope";
 import { getLocalPublicKeyBase64 } from "../crypto/keypair";
 import { CONFIDENTIALITY_CHAIN_URL } from "../config/apiConfig";
+import { safeBlobType } from "./safeBlobType";
 
 // Backpressure threshold for the file-transfer data channel (1 MiB).
 const BUFFERED_AMOUNT_LOW_THRESHOLD = 1024 * 1024;
@@ -178,10 +179,16 @@ export const createDataChannelTransfer = ({
           return;
         }
 
-        const blob = new Blob([fileBytes], {
-          type: transfer.meta.fileType || "application/octet-stream",
-        });
-        const fileUrl = URL.createObjectURL(blob);
+        // Name and type come from the signed metadata, which the hash check
+        // binds to these bytes, not from the unsigned wrapped-file-meta
+        // announcement; the size is the bytes actually received.
+        const signedMetadata = signedBlock?.metadata ?? {};
+        const fileName =
+          typeof signedMetadata.fileName === "string" && signedMetadata.fileName
+            ? signedMetadata.fileName
+            : "file";
+        const fileType = safeBlobType(signedMetadata.mimeType);
+        const fileUrl = URL.createObjectURL(new Blob([fileBytes], { type: fileType }));
 
         let provenance;
         try {
@@ -221,9 +228,9 @@ export const createDataChannelTransfer = ({
             to: transfer.meta.to === "__everyone__" ? "__everyone__" : authUser.id,
             fileId: transfer.meta.transferId,
             fileUrl,
-            fileName: transfer.meta.fileName,
-            fileType: transfer.meta.fileType,
-            fileSize: transfer.meta.fileSize,
+            fileName,
+            fileType,
+            fileSize: fileBytes.byteLength,
             time: transfer.meta.time,
             isMine: false,
             provenance,

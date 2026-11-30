@@ -5,6 +5,7 @@ import { prepareFileForTransfer, ProvenanceLinkError } from "../pipeline/provena
 import { splitBufferIntoChunkFrames, DATA_CHANNEL_CHUNK_PAYLOAD_BYTES } from "../pipeline/transferFrames";
 import { getPrivateKey } from "../crypto/keypair";
 import { encryptPayload as buildEncryptedEnvelope } from "../pipeline/encryptionEnvelope";
+import { safeBlobType } from "../meeting/safeBlobType";
 
 const EVERYONE = "__everyone__";
 
@@ -251,9 +252,9 @@ const ChatFileShare = forwardRef(function ChatFileShare(
         fromName: currentUser.displayName,
         to: activeThread,
         fileId: transferId,
-        fileUrl: URL.createObjectURL(file),
+        fileUrl: URL.createObjectURL(new Blob([file], { type: safeBlobType(file.type) })),
         fileName: file.name,
-        fileType: file.type || "application/octet-stream",
+        fileType: safeBlobType(file.type),
         fileSize: file.size,
         time,
         contentHash,
