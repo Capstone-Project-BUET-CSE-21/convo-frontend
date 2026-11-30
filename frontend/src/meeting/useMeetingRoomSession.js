@@ -555,13 +555,16 @@ const useMeetingRoomSession = ({
 
       signallingRef.current = createSignallingConnection({
         openSocket: () => {
-          const token = getAuthToken();
-          const ws = new WebSocket(`${WS_URL}/ws` + (token ? `?token=${encodeURIComponent(token)}` : ""));
+          const ws = new WebSocket(`${WS_URL}/ws`);
           wsRef.current = ws;
           return ws;
         },
         onOpen: (ws, { reconnected }) => {
           setIsReconnecting(false);
+          // The token goes in the first message, not the URL, so access logs
+          // never record it. The server handles a socket's messages in
+          // order, so start/join can follow straight away.
+          ws.send(JSON.stringify({ type: "auth", token: getAuthToken() }));
           // The room existed by the time this client first connected, so a
           // replacement socket always joins it.
           ws.send(JSON.stringify({ type: reconnected ? "join" : command, roomId }));
