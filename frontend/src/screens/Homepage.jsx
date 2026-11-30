@@ -70,8 +70,11 @@ const Homepage = ({ homepageAttributes }) => {
     };
 
     const handleJoinOrStart = () => {
-        if (meetingId.trim()) {
-            navigate(`/room/${meetingId}`);
+        // Trimmed, since a pasted code often carries a space the server
+        // wouldn't match; encoded so a stray "/" can't break the route.
+        const code = meetingId.trim();
+        if (code) {
+            navigate(`/room/${encodeURIComponent(code)}`);
         }
     };
 
@@ -280,6 +283,7 @@ const Homepage = ({ homepageAttributes }) => {
                                 <input
                                     type="text"
                                     placeholder="Enter Meeting ID"
+                                    maxLength={64}
                                     value={meetingId}
                                     onChange={(e) => setMeetingId(e.target.value)}
                                     className="meeting-input"

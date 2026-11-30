@@ -284,6 +284,7 @@ const AuthPage = ({ onAuthSuccess, onNewDevice }) => {
                             label="Email"
                             type="email"
                             name="login-email"
+                            maxLength={254}
                             placeholder="you@example.com"
                             value={loginForm.email}
                             onChange={updateField(setLoginForm, "email")}
@@ -292,6 +293,7 @@ const AuthPage = ({ onAuthSuccess, onNewDevice }) => {
                         <PasswordField
                             label="Password"
                             name="login-password"
+                            maxLength={72}
                             placeholder="Enter your password"
                             value={loginForm.password}
                             onChange={updateField(setLoginForm, "password")}
@@ -317,6 +319,7 @@ const AuthPage = ({ onAuthSuccess, onNewDevice }) => {
                                 label="First name"
                                 type="text"
                                 name="first-name"
+                                maxLength={70}
                                 placeholder="First name"
                                 value={signupForm.firstName}
                                 onChange={updateField(setSignupForm, "firstName")}
@@ -326,6 +329,7 @@ const AuthPage = ({ onAuthSuccess, onNewDevice }) => {
                                 label="Last name"
                                 type="text"
                                 name="last-name"
+                                maxLength={70}
                                 placeholder="Last name"
                                 value={signupForm.lastName}
                                 onChange={updateField(setSignupForm, "lastName")}
@@ -336,6 +340,7 @@ const AuthPage = ({ onAuthSuccess, onNewDevice }) => {
                             label="Email"
                             type="email"
                             name="signup-email"
+                            maxLength={254}
                             placeholder="you@example.com"
                             value={signupForm.email}
                             onChange={updateField(setSignupForm, "email")}
@@ -345,6 +350,7 @@ const AuthPage = ({ onAuthSuccess, onNewDevice }) => {
                             <PasswordField
                                 label="Password"
                                 name="signup-password"
+                                maxLength={72}
                                 placeholder="Create password"
                                 value={signupForm.password}
                                 onChange={updateField(setSignupForm, "password")}
@@ -355,6 +361,7 @@ const AuthPage = ({ onAuthSuccess, onNewDevice }) => {
                             <PasswordField
                                 label="Confirm"
                                 name="confirm-password"
+                                maxLength={72}
                                 placeholder="Confirm password"
                                 value={signupForm.confirmPassword}
                                 onChange={updateField(setSignupForm, "confirmPassword")}

@@ -416,7 +416,9 @@ const useMeetingRoomSession = ({
         ]);
       } catch (err) {
         console.error("Failed to join meeting:", err);
-        alert("Could not join the meeting. Please try again.");
+        alert(err.userMessage
+          ? `Could not join the meeting: ${err.userMessage}.`
+          : "Could not join the meeting. Please try again.");
         return;
       }
       // Or while the backend requests were in flight.

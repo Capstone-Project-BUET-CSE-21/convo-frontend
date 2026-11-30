@@ -15,7 +15,12 @@ export const makeMeetingEntry = async ({ command, roomId }) => {
   });
 
   if (!response.ok) {
-    throw new Error(`Meeting entry request failed: ${response.status}`);
+    // convo-backend explains a refusal in "message" ("Meeting not found",
+    // "Meeting code already in use"); userMessage carries it to the UI.
+    const body = await response.json().catch(() => ({}));
+    const error = new Error(`Meeting entry request failed: ${response.status}`);
+    error.userMessage = body.message;
+    throw error;
   }
 };
 
