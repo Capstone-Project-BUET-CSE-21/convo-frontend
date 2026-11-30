@@ -6,6 +6,9 @@ function _hashString(str) {
   return hash;
 }
 
+// mulberry32 by Tommy Ettinger, dedicated to the public domain (CC0):
+// https://gist.github.com/tommyettinger/46a874533244883189143505d203312c
+// The detector's WatermarkDsp.mulberry32Next must produce the same draws.
 function _createMulberry32(seed) {
   let s = seed >>> 0;
   return function () {
