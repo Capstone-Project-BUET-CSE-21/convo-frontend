@@ -123,7 +123,10 @@ export const createPeerConnectionManager = ({
       return pcRef.current.get(peerId);
     }
 
-    const pc = new RTCPeerConnection({ iceServers: serverRef.current });
+    // RTCPeerConnection throws on iceServers: null. Without the STUN/TURN list
+    // (its request failed) peers that can reach each other directly still
+    // connect; the session refetches it and rebuilds connections that fail.
+    const pc = new RTCPeerConnection({ iceServers: serverRef.current ?? [] });
 
     if (localVideoRef.current?.srcObject) {
       const stream = localVideoRef.current.srcObject;

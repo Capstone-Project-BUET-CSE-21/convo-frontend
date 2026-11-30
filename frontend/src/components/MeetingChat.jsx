@@ -158,12 +158,17 @@ const MeetingChat = ({ isOpen, onClose, wsRef, dataChannelsRef, roomId, peers, p
         time: Date.now(),
       };
 
-      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-        wsRef.current.send(JSON.stringify(msg));
+      // Don't show a message as sent while the signalling socket is down (it
+      // reconnects on its own); keep the draft so it can be sent again.
+      if (wsRef.current?.readyState !== WebSocket.OPEN) {
+        setFileError("Not connected to the meeting right now. Your message wasn't sent.");
+        return;
       }
+      wsRef.current.send(JSON.stringify(msg));
 
       onSend(msg);
       setDraft("");
+      setFileError("");
     }
 
     if (fileToSend) {

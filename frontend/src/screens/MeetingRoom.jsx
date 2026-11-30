@@ -30,6 +30,7 @@ const MeetingRoom = ({ meetingRoomAttributes }) => {
         hasUnreadChat,
         isWatermarkActive,
         showWatermarkNotice,
+        isReconnecting,
         chatMessages,
         localVideoRef: sessionLocalVideoRef,
         remoteVideosRef: sessionRemoteVideosRef,
@@ -64,7 +65,11 @@ const MeetingRoom = ({ meetingRoomAttributes }) => {
         <div className="meeting-room">
             <audio ref={playbackAudioRef} autoPlay hidden />
 
-            {showWatermarkNotice && (
+            {isReconnecting ? (
+                <div className="meeting-connection-notice" role="status" aria-live="polite">
+                    Connection lost. Reconnecting…
+                </div>
+            ) : showWatermarkNotice && (
                 <div className="meeting-watermark-notice" role="status" aria-live="polite">
                     Your audio is being watermarked
                 </div>

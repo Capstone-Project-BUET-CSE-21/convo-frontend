@@ -64,9 +64,10 @@
 }
 
 
-/* ── "Audio watermarked" one-time notice ── */
+/* ── "Audio watermarked" one-time notice, and "Reconnecting…" (same pill) ── */
 
-.meeting-watermark-notice {
+.meeting-watermark-notice,
+.meeting-connection-notice {
   position: fixed;
   top: 16px;
   left: 50%;

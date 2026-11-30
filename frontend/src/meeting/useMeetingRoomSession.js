@@ -7,6 +7,7 @@ import { WS_URL } from "../config/apiConfig";
 import { makeMeetingEntry, fetchServerCredentials, fetchWatermarkConfig } from "./meetingApi";
 import { createDataChannelTransfer } from "./dataChannelTransfer";
 import { createPeerConnectionManager } from "./peerConnectionManager";
+import { createSignallingConnection } from "./signallingConnection";
 
 // How long to wait before retrying the watermark backend after it fails, so a
 // participant who joined before it came online still gets activated once it
@@ -55,9 +56,17 @@ const useMeetingRoomSession = ({
   // the pipeline is already live (see peerConnectionManager's
   // onRemoteAudioActivated).
   const [showWatermarkNotice, setShowWatermarkNotice] = useState(false);
+  // True while the signalling socket is down and being re-established.
+  const [isReconnecting, setIsReconnecting] = useState(false);
 
   const serverRef = useRef(null);
+  // The in-flight ICE server request, so overlapping retries share one fetch.
+  const credentialsRequestRef = useRef(null);
   const wsRef = useRef(null);
+  const signallingRef = useRef(null);
+  // Set once the user leaves (or the room unmounts), so setup that is still
+  // awaiting the camera or the backend stops instead of joining afterwards.
+  const leavingRef = useRef(false);
   const pcRef = useRef(new Map());
   // This client's own signaling peer id (server session id), handed to us by
   // the server on start/join. Needed for the deterministic-initiator rule.
@@ -255,12 +264,17 @@ const useMeetingRoomSession = ({
     }
   };
 
-  const loadServerCredentials = async () => {
-    try {
-      serverRef.current = await fetchServerCredentials();
-    } catch (err) {
-      console.error("Failed to fetch server credentials:", err);
+  // Never throws: without the relay list, peers that can reach each other
+  // directly still connect, and the reconcile tick retries the fetch until it
+  // succeeds (connections that failed without a relay are then rebuilt).
+  const loadServerCredentials = () => {
+    if (!credentialsRequestRef.current) {
+      credentialsRequestRef.current = fetchServerCredentials()
+        .then((credentials) => { serverRef.current = credentials; })
+        .catch((err) => console.error("Failed to fetch server credentials:", err))
+        .finally(() => { credentialsRequestRef.current = null; });
     }
+    return credentialsRequestRef.current;
   };
 
   const handleSendChat = (msg) => {
@@ -271,6 +285,7 @@ const useMeetingRoomSession = ({
   };
 
   const leaveRoom = () => {
+    leavingRef.current = true;
     if (reconcileTimerRef.current) {
       clearInterval(reconcileTimerRef.current);
       reconcileTimerRef.current = null;
@@ -297,9 +312,8 @@ const useMeetingRoomSession = ({
     incomingTransfersRef.current.clear();
     setPeers([]);
 
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.close();
-    }
+    // Closes the socket for good, including one still opening mid-reconnect.
+    signallingRef.current?.stop();
 
     stopRecording();
     closePlaybackOutput();
@@ -378,6 +392,12 @@ const useMeetingRoomSession = ({
         return;
       }
 
+      // The user may have left while the permission prompt was open.
+      if (leavingRef.current) {
+        rawStream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
       rawStream.getAudioTracks().forEach((track) => {
         track.enabled = isAudioEnabled;
       });
@@ -399,6 +419,8 @@ const useMeetingRoomSession = ({
         alert("Could not join the meeting. Please try again.");
         return;
       }
+      // Or while the backend requests were in flight.
+      if (leavingRef.current) return;
 
       const mixBus = createLocalMixBus();
       localMixBusRef.current = mixBus;
@@ -412,17 +434,7 @@ const useMeetingRoomSession = ({
       // own meeting-entry flow (makeMeetingEntry, above) already records
       // real presence in meeting_user.
 
-      const token = getAuthToken();
-      const wsUrl = `${WS_URL}/ws` + (token ? `?token=${encodeURIComponent(token)}` : "");
-      const ws = new WebSocket(wsUrl);
-      wsRef.current = ws;
-
-      ws.onopen = () => {
-        ws.send(JSON.stringify({ type: command, roomId }));
-      };
-
-      ws.onmessage = async (event) => {
-        const data = JSON.parse(event.data);
+      const handleSignal = async (data) => {
         // Who sent a relayed message, as authenticated by convo-backend — never
         // the userId/name the sender wrote into its own payload. The payload
         // values are only a fallback for a backend that predates the stamped
@@ -539,15 +551,54 @@ const useMeetingRoomSession = ({
         }
       };
 
-      ws.onerror = (e) => console.error("WebSocket error:", e);
+      signallingRef.current = createSignallingConnection({
+        openSocket: () => {
+          const token = getAuthToken();
+          const ws = new WebSocket(`${WS_URL}/ws` + (token ? `?token=${encodeURIComponent(token)}` : ""));
+          wsRef.current = ws;
+          return ws;
+        },
+        onOpen: (ws, { reconnected }) => {
+          setIsReconnecting(false);
+          // The room existed by the time this client first connected, so a
+          // replacement socket always joins it.
+          ws.send(JSON.stringify({ type: reconnected ? "join" : command, roomId }));
+        },
+        onMessage: handleSignal,
+        onDisconnected: () => {
+          setIsReconnecting(true);
+          // The server has told everyone this peer left, and the new socket
+          // gets a new peer id, so every peer connection is dropped and rebuilt
+          // from the roster that rejoining returns.
+          selfIdRef.current = null;
+          knownPeersRef.current.clear();
+          [...pcRef.current.keys()].forEach((peerId) => manager.removePeer(peerId));
+        },
+        // The server recorded this user as having left when the socket
+        // closed; rejoining records them as present again, as a reload would.
+        beforeReconnect: () => makeMeetingEntry({ command: "join", roomId }),
+        onGiveUp: ({ sessionExpired }) => {
+          setIsReconnecting(false);
+          alert(sessionExpired
+            ? "Your session has expired. Please sign in again."
+            : "Lost connection to the meeting server. Please rejoin the meeting.");
+          leaveRoom();
+        },
+      });
+      signallingRef.current.connect();
 
-      // Self-healing retry: re-attempt any roster peer we're not connected to.
-      reconcileTimerRef.current = setInterval(manager.reconcilePeers, 3000);
+      // Self-healing pass every 3s: re-attempt any roster peer we're not
+      // connected to, and fetch the ICE servers again if that request failed.
+      reconcileTimerRef.current = setInterval(() => {
+        if (!serverRef.current) loadServerCredentials();
+        manager.reconcilePeers();
+      }, 3000);
     };
 
     initialize();
 
     return () => {
+      leavingRef.current = true;
       if (reconcileTimerRef.current) {
         clearInterval(reconcileTimerRef.current);
         reconcileTimerRef.current = null;
@@ -564,7 +615,7 @@ const useMeetingRoomSession = ({
       closePlaybackOutput();
       localMixBusRef.current?.close();
       localMixBusRef.current = null;
-      wsRef.current?.close();
+      signallingRef.current?.stop();
       pcs.forEach((pc) => pc.close());
       pcs.clear();
       iceQueue.clear();
@@ -590,6 +641,7 @@ const useMeetingRoomSession = ({
     hasUnreadChat,
     isWatermarkActive,
     showWatermarkNotice,
+    isReconnecting,
     wsRef,
     dataChannelsRef,
     localVideoRef,
